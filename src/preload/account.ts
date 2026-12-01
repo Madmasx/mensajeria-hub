@@ -13,20 +13,56 @@ import { contextBridge, ipcRenderer, webFrame } from 'electron';
  * us a narrow, serializable bridge; `webFrame.executeJavaScript` installs the
  * wrapper in the main world before the web client boots.
  */
-contextBridge.exposeInMainWorld('__mhNotify', (payload: { title?: string; body?: string }) => {
+contextBridge.exposeInMainWorld('__mhNotify', (payload: { id?: number; title?: string; body?: string }) => {
   ipcRenderer.send('account:notification', {
+    id: typeof payload?.id === 'number' ? payload.id : undefined,
     title: typeof payload?.title === 'string' ? payload.title.slice(0, 300) : '',
     body: typeof payload?.body === 'string' ? payload.body.slice(0, 500) : ''
   });
+});
+
+ipcRenderer.on('account:notification-click', (_event, notifId: number) => {
+  if (typeof notifId !== 'number' || !Number.isFinite(notifId)) return;
+  void Promise.resolve(
+    webFrame.executeJavaScript(`window.__mhClickNotification && window.__mhClickNotification(${Math.trunc(notifId)})`)
+  ).catch(() => {});
 });
 
 const NOTIFICATION_SHIM = `(() => {
   if (window.__mhNotificationShim) return;
   window.__mhNotificationShim = true;
 
-  const send = (title, options) => {
+  let seq = 0;
+  const pending = new Map();
+
+  window.__mhClickNotification = (id) => {
+    const target = pending.get(id);
+    if (!target) return false;
+    try {
+      const ev = new Event('click');
+      target.dispatchEvent(ev);
+      if (typeof target.onclick === 'function') {
+        target.onclick(ev);
+      }
+      setTimeout(() => {
+        const composer =
+          document.querySelector('footer [contenteditable="true"]') ||
+          document.querySelector('.input-message-input[contenteditable="true"]') ||
+          document.querySelector('[role="textbox"][contenteditable="true"]');
+        if (composer && typeof composer.focus === 'function') {
+          composer.focus();
+        }
+      }, 150);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const send = (id, title, options) => {
     try {
       window.__mhNotify({
+        id,
         title: String(title || 'Nuevo mensaje'),
         body: String((options && options.body) || '')
       });
@@ -36,13 +72,21 @@ const NOTIFICATION_SHIM = `(() => {
   };
 
   function HubNotification(title, options) {
-    send(title, options);
+    const id = ++seq;
     const target = new EventTarget();
     target.onclick = null;
     target.onclose = null;
     target.onerror = null;
     target.onshow = null;
-    target.close = () => {};
+    target.close = () => {
+      pending.delete(id);
+    };
+    pending.set(id, target);
+    if (pending.size > 40) {
+      const oldest = pending.keys().next().value;
+      if (oldest !== undefined) pending.delete(oldest);
+    }
+    send(id, title, options);
     return target;
   }
 
@@ -66,7 +110,7 @@ const NOTIFICATION_SHIM = `(() => {
     const registration = window.ServiceWorkerRegistration;
     if (registration && registration.prototype && registration.prototype.showNotification) {
       registration.prototype.showNotification = function (title, options) {
-        send(title, options);
+        send(++seq, title, options);
         return Promise.resolve();
       };
     }

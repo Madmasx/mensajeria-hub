@@ -428,10 +428,11 @@ export class ViewManager {
     log(`[unread] ${accountId}=${unread}`);
   }
 
-  public handleNotification(accountId: string, data: { title?: string; body?: string }): void {
+  public handleNotification(accountId: string, data: { id?: number; title?: string; body?: string }): void {
     const account = this.config.accounts.find((candidate) => candidate.id === accountId);
     if (!account) return;
 
+    const notifId = typeof data?.id === 'number' ? data.id : undefined;
     const title = String(data?.title ?? 'Nuevo mensaje')
       .replace(/\s+/g, ' ')
       .trim()
@@ -446,7 +447,18 @@ export class ViewManager {
         icon: this.options.iconPath,
         silent: false
       });
-      notification.on('click', () => this.callbacks.onNotificationClick?.(accountId));
+      notification.on('click', () => {
+        this.callbacks.onNotificationClick?.(accountId);
+        if (notifId !== undefined) {
+          setTimeout(() => {
+            const managed = this.views.get(accountId);
+            if (managed && !managed.view.webContents.isDestroyed()) {
+              managed.view.webContents.focus();
+              managed.view.webContents.send('account:notification-click', notifId);
+            }
+          }, 80);
+        }
+      });
       notification.show();
     } catch (err) {
       console.error('[notif] could not show notification:', err);

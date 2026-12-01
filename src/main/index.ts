@@ -793,7 +793,7 @@ function setupIpc(): void {
 
   // Notifications and title updates are forwarded by the account preload.
   // The sender's WebContents id is the source of truth for the account id.
-  ipcMain.on('account:notification', (event, data: { title?: string; body?: string }) => {
+  ipcMain.on('account:notification', (event, data: { id?: number; title?: string; body?: string }) => {
     const accountId = viewManager?.getAccountIdByWebContentsId(event.sender.id);
     if (accountId) viewManager?.handleNotification(accountId, data ?? {});
     else log('[notif] ignored notification from unknown view', event.sender.id);
