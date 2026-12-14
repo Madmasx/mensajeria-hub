@@ -28,6 +28,9 @@ export interface AppConfig {
   activeGroup: string;
   activeAccount: string;
   suspendAfterMinutes: number;
+  suspendOnMinimize: boolean;
+  singleActiveView: boolean;
+  sidebarCollapsed: boolean;
   closeToTray: boolean;
   allowMicrophone: boolean;
   allowCamera: boolean;
@@ -77,6 +80,9 @@ export const DEFAULT_CONFIG: AppConfig = {
   activeGroup: 'trabajo',
   activeAccount: 'wa-trabajo',
   suspendAfterMinutes: 10,
+  suspendOnMinimize: true,
+  singleActiveView: false,
+  sidebarCollapsed: false,
   closeToTray: true,
   allowMicrophone: true,
   allowCamera: true,
@@ -271,6 +277,12 @@ export function normalizeConfig(raw: unknown): AppConfig {
     activeGroup,
     activeAccount,
     suspendAfterMinutes,
+    suspendOnMinimize:
+      typeof src.suspendOnMinimize === 'boolean' ? src.suspendOnMinimize : DEFAULT_CONFIG.suspendOnMinimize,
+    singleActiveView:
+      typeof src.singleActiveView === 'boolean' ? src.singleActiveView : DEFAULT_CONFIG.singleActiveView,
+    sidebarCollapsed:
+      typeof src.sidebarCollapsed === 'boolean' ? src.sidebarCollapsed : DEFAULT_CONFIG.sidebarCollapsed,
     closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : DEFAULT_CONFIG.closeToTray,
     allowMicrophone:
       typeof src.allowMicrophone === 'boolean' ? src.allowMicrophone : DEFAULT_CONFIG.allowMicrophone,

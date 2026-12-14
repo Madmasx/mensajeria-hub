@@ -36,6 +36,10 @@ if (process.platform === 'linux') {
   // Keep a stable WM_CLASS / app_id so the Hyprland window rule can match it.
   app.commandLine.appendSwitch('class', 'mensajeria-hub');
 }
+// Cap V8 heap, disk cache, and renderer count to keep multi-account RAM usage lean.
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=256');
+app.commandLine.appendSwitch('renderer-process-limit', '4');
+app.commandLine.appendSwitch('disk-cache-size', '33554432');
 
 app.setName('mensajeria-hub');
 if (process.platform === 'win32') {
@@ -249,6 +253,13 @@ function handleShortcuts(input: Electron.Input): boolean {
     return true;
   }
 
+  if (bindingMatches(input, 'Ctrl+B')) {
+    config.sidebarCollapsed = !config.sidebarCollapsed;
+    saveConfig(config);
+    sendToUi('app:sidebar-toggled', config.sidebarCollapsed);
+    return true;
+  }
+
   if (config.activeAccount) {
     if (bindingMatches(input, 'Ctrl+Shift+R') || bindingMatches(input, 'Ctrl+F5')) {
       void viewManager?.hardReloadAccount(config.activeAccount);
@@ -428,6 +439,20 @@ function createWindow(): void {
   mainWindow.on('unmaximize', () => viewManager?.updateActiveViewBounds());
   mainWindow.on('enter-full-screen', () => viewManager?.updateActiveViewBounds());
   mainWindow.on('leave-full-screen', () => viewManager?.updateActiveViewBounds());
+
+  mainWindow.on('hide', () => {
+    if (config.suspendOnMinimize) {
+      const n = viewManager?.suspendAllInactive() ?? 0;
+      if (n > 0) log(`[suspend] suspended ${n} inactive view(s) on hide`);
+    }
+  });
+
+  mainWindow.on('minimize', () => {
+    if (config.suspendOnMinimize) {
+      const n = viewManager?.suspendAllInactive() ?? 0;
+      if (n > 0) log(`[suspend] suspended ${n} inactive view(s) on minimize`);
+    }
+  });
 
   mainWindow.on('close', (event) => {
     if (!isQuitting && config.closeToTray && trayAvailable) {
@@ -713,6 +738,9 @@ function setupIpc(): void {
       _event,
       data: {
         suspendAfterMinutes?: number;
+        suspendOnMinimize?: boolean;
+        singleActiveView?: boolean;
+        sidebarCollapsed?: boolean;
         closeToTray?: boolean;
         allowMicrophone?: boolean;
         allowCamera?: boolean;
@@ -727,6 +755,9 @@ function setupIpc(): void {
         const prevMic = config.allowMicrophone;
         const prevCam = config.allowCamera;
 
+        if (typeof data?.suspendOnMinimize === 'boolean') config.suspendOnMinimize = data.suspendOnMinimize;
+        if (typeof data?.singleActiveView === 'boolean') config.singleActiveView = data.singleActiveView;
+        if (typeof data?.sidebarCollapsed === 'boolean') config.sidebarCollapsed = data.sidebarCollapsed;
         if (typeof data?.closeToTray === 'boolean') config.closeToTray = data.closeToTray;
         if (typeof data?.allowMicrophone === 'boolean') config.allowMicrophone = data.allowMicrophone;
         if (typeof data?.allowCamera === 'boolean') config.allowCamera = data.allowCamera;
@@ -777,6 +808,16 @@ function setupIpc(): void {
 
   ipcMain.handle('app:hard-reload-all', async () => {
     return viewManager ? viewManager.hardReloadAllLoaded() : 0;
+  });
+
+  ipcMain.handle('app:suspend-inactive', () => {
+    return viewManager ? viewManager.suspendAllInactive() : 0;
+  });
+
+  ipcMain.handle('app:set-sidebar-collapsed', (_event, collapsed: boolean) => {
+    config.sidebarCollapsed = Boolean(collapsed);
+    saveConfig(config);
+    return config.sidebarCollapsed;
   });
 
   // Used by the "Creado por" credit in Ajustes. Only http(s) is allowed.

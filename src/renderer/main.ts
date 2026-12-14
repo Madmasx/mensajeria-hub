@@ -15,6 +15,9 @@ const EMPTY_CONFIG: AppConfig = {
   activeGroup: '',
   activeAccount: '',
   suspendAfterMinutes: 10,
+  suspendOnMinimize: true,
+  singleActiveView: false,
+  sidebarCollapsed: false,
   closeToTray: true,
   allowMicrophone: true,
   allowCamera: true,
@@ -39,6 +42,8 @@ let toastTimer: number | undefined;
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const sidebar = $('sidebar');
+const btnToggleSidebar = $<HTMLButtonElement>('btn-toggle-sidebar');
+const btnHibernateQuick = $<HTMLButtonElement>('btn-hibernate-quick');
 const groupsContainer = $('groups-container');
 const accountsContainer = $('accounts-container');
 const accountsGroupTitle = $('accounts-group-title');
@@ -70,11 +75,21 @@ const accountServiceGroup = $('account-service-group');
 
 const modalSettings = $<HTMLDialogElement>('modal-settings');
 const btnSettings = $<HTMLButtonElement>('btn-settings');
+const btnCancelSettings = $<HTMLButtonElement>('btn-cancel-settings');
 const btnCloseSettings = $<HTMLButtonElement>('btn-close-settings');
 const settingSuspendInput = $<HTMLInputElement>('setting-suspend');
+const settingSuspendRange = $<HTMLInputElement>('setting-suspend-range');
+const settingSuspendLabel = $('setting-suspend-label');
+const settingSuspendMinimizeInput = $<HTMLInputElement>('setting-suspend-minimize');
+const settingSingleActiveInput = $<HTMLInputElement>('setting-single-active');
+const settingSidebarCollapsedInput = $<HTMLInputElement>('setting-sidebar-collapsed');
 const settingCloseToTrayInput = $<HTMLInputElement>('setting-closetotray');
 const settingAllowMicrophoneInput = $<HTMLInputElement>('setting-allow-microphone');
 const settingAllowCameraInput = $<HTMLInputElement>('setting-allow-camera');
+const btnHibernateSettings = $<HTMLButtonElement>('btn-hibernate-settings');
+const settingsRamTotal = $('settings-ram-total');
+const settingsViewsCount = $('settings-views-count');
+const settingsThemeGeneral = $('settings-theme-general');
 const btnRefreshActive = $<HTMLButtonElement>('btn-refresh-active');
 const btnRefreshAll = $<HTMLButtonElement>('btn-refresh-all');
 const settingAccountPrefix = $<HTMLInputElement>('settings-account-prefix');
@@ -140,6 +155,7 @@ async function init(): Promise<void> {
     showToast('No se pudo cargar la configuración.', 'error');
   }
 
+  applySidebarState();
   updateBounds();
   window.addEventListener('resize', updateBounds);
   render();
@@ -157,8 +173,13 @@ function applyTheme(theme: Awaited<ReturnType<MensajeriaAPI['getTheme']>>): void
   root.style.setProperty('--color-border', theme.border);
 }
 
+function applySidebarState(): void {
+  sidebar.classList.toggle('collapsed', Boolean(config.sidebarCollapsed));
+  updateBounds();
+}
+
 function updateBounds(): void {
-  const width = sidebar.offsetWidth || 280;
+  const width = sidebar.offsetWidth || (config.sidebarCollapsed ? 58 : 260);
   void api.setSidebarBounds(width);
 }
 
@@ -188,6 +209,11 @@ function registerIpcListeners(): void {
     else if (status.state === 'error') accountStatus[status.accountId] = 'error';
     else delete accountStatus[status.accountId];
     render();
+  });
+
+  api.onSidebarToggled((collapsed) => {
+    config.sidebarCollapsed = collapsed;
+    applySidebarState();
   });
 }
 
@@ -247,15 +273,16 @@ function renderAccounts(): void {
     .filter((account): account is AccountConfig => Boolean(account));
 
   groupAccounts.forEach((account, index) => {
-    const item = document.createElement('div');
-    item.className = `account-item ${account.id === config.activeAccount ? 'active' : ''}`;
-    item.dataset.accountId = account.id;
-
     const isSuspended = suspendedAccounts.includes(account.id);
     const unread = unreadCounts[account.id] || 0;
     const status = accountStatus[account.id];
     const shortcut = `${config.shortcuts.accountPrefix}+${index + 1}`;
     const iconSvg = account.service === 'whatsapp' ? SVG_WA : SVG_TG;
+
+    const item = document.createElement('div');
+    item.className = `account-item ${account.id === config.activeAccount ? 'active' : ''} ${isSuspended ? 'is-suspended' : ''}`;
+    item.dataset.accountId = account.id;
+    item.title = `${account.name} (${shortcut})${isSuspended ? ' · Suspendida' : ''} — clic derecho para opciones`;
 
     const metaParts: string[] = [];
     if (isSuspended) metaParts.push('<span class="suspended-tag" title="Vista descargada de memoria; la sesión sigue en disco">💤 Suspendida</span>');
@@ -469,6 +496,54 @@ function updateShortcutPreview(): void {
 }
 
 function setupEvents(): void {
+  btnToggleSidebar.addEventListener('click', async () => {
+    const next = !config.sidebarCollapsed;
+    config.sidebarCollapsed = await api.setSidebarCollapsed(next);
+    applySidebarState();
+  });
+
+  const handleHibernateInactive = async (): Promise<void> => {
+    const count = await api.suspendInactive();
+    if (count > 0) {
+      showToast(`${count} cuenta${count === 1 ? '' : 's'} hibernada${count === 1 ? '' : 's'} (RAM liberada).`, 'success');
+    } else {
+      showToast('No hay cuentas inactivas cargadas en memoria.', 'info');
+    }
+    if (modalSettings.open) void refreshPerformanceMetrics();
+  };
+
+  btnHibernateQuick.addEventListener('click', () => void handleHibernateInactive());
+  btnHibernateSettings.addEventListener('click', () => void handleHibernateInactive());
+
+  // Settings tab navigation
+  const navItems = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-nav-item'));
+  const panels = Array.from(document.querySelectorAll<HTMLElement>('.settings-panel'));
+  const activateSettingsTab = (tabName: string): void => {
+    navItems.forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tabName));
+    panels.forEach((panel) => panel.classList.toggle('active', panel.dataset.panel === tabName));
+    if (tabName === 'performance') void refreshPerformanceMetrics();
+  };
+  navItems.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.dataset.tab) activateSettingsTab(btn.dataset.tab);
+    });
+  });
+
+  const syncSuspendUi = (val: number): void => {
+    const clamped = Math.min(120, Math.max(1, Math.round(val || 10)));
+    settingSuspendInput.value = String(clamped);
+    settingSuspendRange.value = String(Math.min(60, clamped));
+    settingSuspendLabel.textContent = `${clamped} min`;
+  };
+  settingSuspendRange.addEventListener('input', () => syncSuspendUi(Number(settingSuspendRange.value)));
+  settingSuspendInput.addEventListener('input', () => {
+    const n = Number(settingSuspendInput.value);
+    if (Number.isFinite(n) && n >= 1) {
+      settingSuspendRange.value = String(Math.min(60, Math.round(n)));
+      settingSuspendLabel.textContent = `${Math.round(n)} min`;
+    }
+  });
+
   groupColorInput.addEventListener('input', () => {
     groupColorHex.textContent = groupColorInput.value;
   });
@@ -671,8 +746,23 @@ function setupEvents(): void {
   });
 
   // Settings
+  const refreshPerformanceMetrics = async (): Promise<void> => {
+    try {
+      const diag = await api.getDiagnostics();
+      const totalMB = diag.processes.reduce((sum, p) => sum + (p.memoryMB || 0), 0);
+      settingsRamTotal.textContent = `${Math.round(totalMB)} MB`;
+      settingsViewsCount.textContent = `${diag.loadedAccounts.length} / ${config.accounts.length}`;
+    } catch {
+      settingsRamTotal.textContent = '—';
+      settingsViewsCount.textContent = '—';
+    }
+  };
+
   btnSettings.addEventListener('click', async () => {
-    settingSuspendInput.value = String(config.suspendAfterMinutes);
+    syncSuspendUi(config.suspendAfterMinutes);
+    settingSuspendMinimizeInput.checked = config.suspendOnMinimize;
+    settingSingleActiveInput.checked = config.singleActiveView;
+    settingSidebarCollapsedInput.checked = config.sidebarCollapsed;
     settingCloseToTrayInput.checked = config.closeToTray;
     settingAllowMicrophoneInput.checked = config.allowMicrophone;
     settingAllowCameraInput.checked = config.allowCamera;
@@ -682,16 +772,23 @@ function setupEvents(): void {
       settingsConfigPath.textContent = info.configPath;
       settingsVersion.textContent = `${info.version} · Electron ${info.electron} · Chrome ${info.chrome}`;
       settingsTheme.textContent = info.themeName;
+      settingsThemeGeneral.textContent = `Activo: ${info.themeName}`;
     } catch {
       settingsConfigPath.textContent = 'config.json';
     }
+    void refreshPerformanceMetrics();
     openDialog(modalSettings);
   });
+
+  btnCancelSettings.addEventListener('click', () => modalSettings.close());
 
   btnCloseSettings.addEventListener('click', async () => {
     const minutes = Number.parseFloat(settingSuspendInput.value);
     const result = await api.updateSettings({
       suspendAfterMinutes: Number.isFinite(minutes) ? minutes : config.suspendAfterMinutes,
+      suspendOnMinimize: settingSuspendMinimizeInput.checked,
+      singleActiveView: settingSingleActiveInput.checked,
+      sidebarCollapsed: settingSidebarCollapsedInput.checked,
       closeToTray: settingCloseToTrayInput.checked,
       allowMicrophone: settingAllowMicrophoneInput.checked,
       allowCamera: settingAllowCameraInput.checked,
@@ -703,6 +800,7 @@ function setupEvents(): void {
     }
     modalSettings.close();
     await refreshConfig();
+    applySidebarState();
     showToast('Ajustes y atajos guardados.', 'success');
   });
 

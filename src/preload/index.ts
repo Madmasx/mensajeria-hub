@@ -71,6 +71,9 @@ export interface MensajeriaAPI {
   getDiagnostics: () => Promise<Diagnostics>;
   updateSettings: (settings: {
     suspendAfterMinutes?: number;
+    suspendOnMinimize?: boolean;
+    singleActiveView?: boolean;
+    sidebarCollapsed?: boolean;
     closeToTray?: boolean;
     allowMicrophone?: boolean;
     allowCamera?: boolean;
@@ -101,10 +104,13 @@ export interface MensajeriaAPI {
   reloadAccount: (accountId: string) => Promise<boolean>;
   hardReloadAccount: (accountId: string) => Promise<boolean>;
   hardReloadAll: () => Promise<number>;
+  suspendInactive: () => Promise<number>;
+  setSidebarCollapsed: (collapsed: boolean) => Promise<boolean>;
   onUnreadCounts: (callback: (counts: Record<string, number>) => void) => () => void;
   onActiveChanged: (callback: (data: { groupId: string; accountId: string }) => void) => () => void;
   onSuspendedAccounts: (callback: (accounts: string[]) => void) => () => void;
   onAccountStatus: (callback: (status: AccountStatusPayload) => void) => () => void;
+  onSidebarToggled: (callback: (collapsed: boolean) => void) => () => void;
 }
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -139,11 +145,14 @@ const api: MensajeriaAPI = {
   reloadAccount: (accountId) => ipcRenderer.invoke('app:reload-account', accountId),
   hardReloadAccount: (accountId) => ipcRenderer.invoke('app:hard-reload-account', accountId),
   hardReloadAll: () => ipcRenderer.invoke('app:hard-reload-all'),
+  suspendInactive: () => ipcRenderer.invoke('app:suspend-inactive'),
+  setSidebarCollapsed: (collapsed) => ipcRenderer.invoke('app:set-sidebar-collapsed', collapsed),
 
   onUnreadCounts: (callback) => subscribe('app:unread-counts', callback),
   onActiveChanged: (callback) => subscribe('app:active-changed', callback),
   onSuspendedAccounts: (callback) => subscribe('app:suspended-accounts', callback),
-  onAccountStatus: (callback) => subscribe('app:account-status', callback)
+  onAccountStatus: (callback) => subscribe('app:account-status', callback),
+  onSidebarToggled: (callback) => subscribe('app:sidebar-toggled', callback)
 };
 
 contextBridge.exposeInMainWorld('api', api);

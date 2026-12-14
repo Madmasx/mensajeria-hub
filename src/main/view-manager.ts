@@ -106,7 +106,7 @@ export class ViewManager {
   // ---------------------------------------------------------------------------
 
   public setSidebarWidth(width: number): void {
-    this.sidebarWidth = Math.max(200, Math.min(520, Math.round(width) || 280));
+    this.sidebarWidth = Math.max(0, Math.min(480, Math.round(width)));
     this.updateActiveViewBounds();
   }
 
@@ -176,7 +176,11 @@ export class ViewManager {
       const previousView = this.views.get(previous);
       if (previousView) {
         previousView.view.setVisible(false);
-        this.scheduleSuspend(previous);
+        if (this.config.singleActiveView) {
+          this.suspendAccount(previous);
+        } else {
+          this.scheduleSuspend(previous);
+        }
       }
     }
 
@@ -229,6 +233,14 @@ export class ViewManager {
     this.statusByAccount.delete(accountId);
     this.notifySuspended();
     log(`[suspend] ${accountId} closed (session kept on disk)`);
+  }
+
+  public suspendAllInactive(): number {
+    const inactive = [...this.views.keys()].filter((id) => id !== this.activeAccountId);
+    for (const id of inactive) {
+      this.suspendAccount(id);
+    }
+    return inactive.length;
   }
 
   private scheduleSuspend(accountId: string): void {
@@ -676,8 +688,11 @@ export class ViewManager {
 
   public updateConfig(newConfig: AppConfig): void {
     const previousMinutes = this.config.suspendAfterMinutes;
+    const prevSingle = this.config.singleActiveView;
     this.config = newConfig;
-    if (previousMinutes !== newConfig.suspendAfterMinutes) {
+    if (!prevSingle && newConfig.singleActiveView) {
+      this.suspendAllInactive();
+    } else if (previousMinutes !== newConfig.suspendAfterMinutes) {
       for (const accountId of this.views.keys()) {
         if (accountId !== this.activeAccountId) this.scheduleSuspend(accountId);
       }

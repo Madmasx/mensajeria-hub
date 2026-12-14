@@ -34,9 +34,11 @@ de contexto (Trabajo, Personal…) con sesiones completamente aisladas.
 - **Sesiones aisladas**: cada cuenta usa `session.fromPartition("persist:<id>")`. Nunca se
   comparten cookies, localStorage, IndexedDB ni caché entre cuentas.
 - **Una ventana, muchas vistas**: `WebContentsView` (no el obsoleto `BrowserView`).
-- **Cambio rápido**: la cuenta activa se muestra al instante; las cuentas usadas hace poco
-  quedan cargadas en memoria y se **suspenden** tras X minutos sin uso (vista descargada,
-  sesión intacta en disco) y se recargan al activarlas.
+- **Panel lateral plegable (`Ctrl+B`)**: alterna entre barra completa (`260px`) y un rail
+  compacto de iconos (`58px`) con badges de no leídos y tooltips para dar más espacio al chat.
+- **Cambio rápido y bajo consumo**: suspensión automática tras X minutos, hibernación al
+  minimizar, botón rápido de hibernar inactivas y **Modo Ultra-Ligero** (solo 1 cuenta en RAM
+  a la vez), con monitor de memoria en vivo en Configuración.
 - **No leídos**: se lee el título de la página (`(3) WhatsApp` / `Telegram (3)`) y se muestra
   el contador por cuenta y el total del grupo en la barra lateral.
 - **Notificaciones nativas**: con el nombre de la cuenta en el título; al hacer clic se abre
@@ -116,8 +118,9 @@ npm run dist:dir    # binario local en release/linux-unpacked/
    (`<config>/mensajeria-hub/Partitions/<id>`). **Es irreversible.**
 7. Eliminar un grupo **no borra sesiones**: mueve sus cuentas al primer grupo restante. Si es
    el único grupo y tiene cuentas, se rechaza para no perderlas.
-8. Ajustes (engranaje): minutos de suspensión, cerrar a la bandeja, **atajos editables**,
-   **permisos de micrófono/cámara** para llamadas, ruta de `config.json`, tema detectado y
+8. Ajustes (engranaje, panel moderno con pestañas): **General** (bandeja, panel compacto),
+   **Rendimiento** (RAM en vivo, minutos de suspensión, hibernar al minimizar, Modo Ultra-Ligero),
+   **Llamadas** (micrófono/cámara, limpiar caché/recargar), **Atajos** editables y **Acerca de**.
    versión. Los atajos se validan y se aplican al pulsar Listo. También hay botón para abrir
    `config.json` con el editor del sistema.
 
