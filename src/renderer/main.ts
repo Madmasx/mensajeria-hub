@@ -1,4 +1,4 @@
-import type { MensajeriaAPI, ActionResult } from '../preload/index';
+import type { MensajeriaAPI, ActionResult, UpdateInfo } from '../preload/index';
 import type { AppConfig, AccountConfig, GroupConfig } from '../main/config';
 
 declare global {
@@ -18,6 +18,7 @@ const EMPTY_CONFIG: AppConfig = {
   suspendOnMinimize: true,
   singleActiveView: false,
   sidebarCollapsed: false,
+  checkUpdates: true,
   closeToTray: true,
   allowMicrophone: true,
   allowCamera: true,
@@ -34,6 +35,7 @@ let unreadCounts: Record<string, number> = {};
 let suspendedAccounts: string[] = [];
 let accountStatus: Record<string, 'loading' | 'ready' | 'error'> = {};
 
+let latestUpdate: UpdateInfo | null = null;
 let targetAccountForMenu: { account: AccountConfig; group: GroupConfig } | null = null;
 let targetGroupForMenu: GroupConfig | null = null;
 let confirmCallback: (() => void | Promise<void>) | null = null;
@@ -44,6 +46,8 @@ const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) 
 const sidebar = $('sidebar');
 const btnToggleSidebar = $<HTMLButtonElement>('btn-toggle-sidebar');
 const btnHibernateQuick = $<HTMLButtonElement>('btn-hibernate-quick');
+const updateBanner = $<HTMLButtonElement>('update-banner');
+const updateBannerText = $('update-banner-text');
 const groupsContainer = $('groups-container');
 const accountsContainer = $('accounts-container');
 const accountsGroupTitle = $('accounts-group-title');
@@ -83,6 +87,9 @@ const settingSuspendLabel = $('setting-suspend-label');
 const settingSuspendMinimizeInput = $<HTMLInputElement>('setting-suspend-minimize');
 const settingSingleActiveInput = $<HTMLInputElement>('setting-single-active');
 const settingSidebarCollapsedInput = $<HTMLInputElement>('setting-sidebar-collapsed');
+const settingCheckUpdatesInput = $<HTMLInputElement>('setting-check-updates');
+const btnCheckUpdates = $<HTMLButtonElement>('btn-check-updates');
+const settingsUpdateStatus = $('settings-update-status');
 const settingCloseToTrayInput = $<HTMLInputElement>('setting-closetotray');
 const settingAllowMicrophoneInput = $<HTMLInputElement>('setting-allow-microphone');
 const settingAllowCameraInput = $<HTMLInputElement>('setting-allow-camera');
@@ -215,6 +222,29 @@ function registerIpcListeners(): void {
     config.sidebarCollapsed = collapsed;
     applySidebarState();
   });
+
+  api.onUpdateAvailable((info) => {
+    applyUpdateInfo(info);
+  });
+}
+
+function applyUpdateInfo(info: UpdateInfo | null): void {
+  latestUpdate = info;
+  if (!info) return;
+  if (info.hasUpdate) {
+    updateBanner.hidden = false;
+    updateBannerText.textContent = `Actualización v${info.latestVersion}`;
+    updateBanner.title = `Nueva versión v${info.latestVersion} disponible — clic para descargar`;
+    settingsUpdateStatus.textContent = `Nueva versión disponible: v${info.latestVersion} (tienes v${info.currentVersion})`;
+    btnCheckUpdates.textContent = `Descargar v${info.latestVersion}`;
+  } else if (info.error) {
+    settingsUpdateStatus.textContent = `No se pudo comprobar (${info.error})`;
+    btnCheckUpdates.textContent = 'Reintentar';
+  } else {
+    updateBanner.hidden = true;
+    settingsUpdateStatus.textContent = `Estás en la última versión (v${info.currentVersion}).`;
+    btnCheckUpdates.textContent = 'Buscar ahora';
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -515,6 +545,28 @@ function setupEvents(): void {
   btnHibernateQuick.addEventListener('click', () => void handleHibernateInactive());
   btnHibernateSettings.addEventListener('click', () => void handleHibernateInactive());
 
+  updateBanner.addEventListener('click', () => {
+    if (latestUpdate?.releaseUrl) void api.openExternal(latestUpdate.releaseUrl);
+  });
+
+  btnCheckUpdates.addEventListener('click', async () => {
+    if (latestUpdate?.hasUpdate && latestUpdate.releaseUrl) {
+      void api.openExternal(latestUpdate.releaseUrl);
+      return;
+    }
+    btnCheckUpdates.disabled = true;
+    settingsUpdateStatus.textContent = 'Buscando actualizaciones…';
+    try {
+      const info = await api.checkUpdates();
+      applyUpdateInfo(info);
+      if (info.hasUpdate) showToast(`Nueva versión v${info.latestVersion} disponible.`, 'success');
+      else if (info.error) showToast(`Error al comprobar actualizaciones: ${info.error}`, 'error');
+      else showToast(`Ya tienes la última versión (v${info.currentVersion}).`, 'info');
+    } finally {
+      btnCheckUpdates.disabled = false;
+    }
+  });
+
   // Settings tab navigation
   const navItems = Array.from(document.querySelectorAll<HTMLButtonElement>('.settings-nav-item'));
   const panels = Array.from(document.querySelectorAll<HTMLElement>('.settings-panel'));
@@ -752,6 +804,8 @@ function setupEvents(): void {
       const totalMB = diag.processes.reduce((sum, p) => sum + (p.memoryMB || 0), 0);
       settingsRamTotal.textContent = `${Math.round(totalMB)} MB`;
       settingsViewsCount.textContent = `${diag.loadedAccounts.length} / ${config.accounts.length}`;
+      const cached = await api.getCachedUpdate();
+      if (cached) applyUpdateInfo(cached);
     } catch {
       settingsRamTotal.textContent = '—';
       settingsViewsCount.textContent = '—';
@@ -763,6 +817,7 @@ function setupEvents(): void {
     settingSuspendMinimizeInput.checked = config.suspendOnMinimize;
     settingSingleActiveInput.checked = config.singleActiveView;
     settingSidebarCollapsedInput.checked = config.sidebarCollapsed;
+    settingCheckUpdatesInput.checked = config.checkUpdates;
     settingCloseToTrayInput.checked = config.closeToTray;
     settingAllowMicrophoneInput.checked = config.allowMicrophone;
     settingAllowCameraInput.checked = config.allowCamera;
@@ -773,6 +828,8 @@ function setupEvents(): void {
       settingsVersion.textContent = `${info.version} · Electron ${info.electron} · Chrome ${info.chrome}`;
       settingsTheme.textContent = info.themeName;
       settingsThemeGeneral.textContent = `Activo: ${info.themeName}`;
+      const cached = await api.getCachedUpdate();
+      if (cached) applyUpdateInfo(cached);
     } catch {
       settingsConfigPath.textContent = 'config.json';
     }
@@ -789,6 +846,7 @@ function setupEvents(): void {
       suspendOnMinimize: settingSuspendMinimizeInput.checked,
       singleActiveView: settingSingleActiveInput.checked,
       sidebarCollapsed: settingSidebarCollapsedInput.checked,
+      checkUpdates: settingCheckUpdatesInput.checked,
       closeToTray: settingCloseToTrayInput.checked,
       allowMicrophone: settingAllowMicrophoneInput.checked,
       allowCamera: settingAllowCameraInput.checked,

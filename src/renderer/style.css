@@ -380,6 +380,60 @@ body {
   background-color: var(--color-bg);
 }
 
+/* Update banner above sidebar footer */
+.update-banner {
+  margin: 0 10px 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
+  background-color: color-mix(in srgb, var(--color-accent) 14%, var(--color-bg));
+  color: var(--color-fg);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.update-banner[hidden] {
+  display: none;
+}
+
+.update-banner:hover {
+  background-color: color-mix(in srgb, var(--color-accent) 24%, var(--color-bg));
+  border-color: var(--color-accent);
+}
+
+.update-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--color-accent);
+  box-shadow: 0 0 8px var(--color-accent);
+  flex-shrink: 0;
+}
+
+.update-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#sidebar.collapsed .update-banner {
+  margin: 0 8px 8px;
+  padding: 0;
+  width: 42px;
+  height: 30px;
+  justify-content: center;
+}
+
+#sidebar.collapsed .update-text {
+  display: none;
+}
+
 /* Footer */
 .sidebar-footer {
   padding: 9px 12px;

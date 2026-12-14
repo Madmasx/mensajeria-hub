@@ -26,6 +26,7 @@ import { ThemeColors, loadOmarchyTheme, loadOmarchyThemeInfo } from './theme';
 import { ViewManager, ViewStatus } from './view-manager';
 import { parseDeepLink } from './deep-links';
 import { assetPath, iconPath, resolveDownloadsDir } from './paths';
+import { checkForUpdates, type UpdateInfo } from './updater';
 
 const DEBUG = process.env.MENSAJERIA_HUB_DEBUG === '1';
 const startedAt = performance.now();
@@ -55,6 +56,8 @@ let isQuitting = false;
 let config: AppConfig = loadConfig();
 let shortcutsSuspended = false;
 let pendingDeepLink: string | null = extractProtocolUrl(process.argv);
+let cachedUpdateInfo: UpdateInfo | null = null;
+let updateCheckScheduled = false;
 
 function extractProtocolUrl(argv: string[]): string | null {
   for (const arg of argv) {
@@ -417,8 +420,18 @@ function createWindow(): void {
   mainWindow.once('ready-to-show', () => {
     logTiming('window-shown');
     mainWindow?.show();
-    // The renderer reports back when its listeners are ready; the account view
-    // is created only then, so the UI can paint first.
+    if (config.checkUpdates && !updateCheckScheduled) {
+      updateCheckScheduled = true;
+      setTimeout(() => {
+        void checkForUpdates(app.getVersion()).then((info) => {
+          cachedUpdateInfo = info;
+          if (info.hasUpdate) {
+            log(`[update] available: v${info.latestVersion}`);
+            sendToUi('app:update-available', info);
+          }
+        });
+      }, 5000);
+    }
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -741,6 +754,7 @@ function setupIpc(): void {
         suspendOnMinimize?: boolean;
         singleActiveView?: boolean;
         sidebarCollapsed?: boolean;
+        checkUpdates?: boolean;
         closeToTray?: boolean;
         allowMicrophone?: boolean;
         allowCamera?: boolean;
@@ -758,6 +772,7 @@ function setupIpc(): void {
         if (typeof data?.suspendOnMinimize === 'boolean') config.suspendOnMinimize = data.suspendOnMinimize;
         if (typeof data?.singleActiveView === 'boolean') config.singleActiveView = data.singleActiveView;
         if (typeof data?.sidebarCollapsed === 'boolean') config.sidebarCollapsed = data.sidebarCollapsed;
+        if (typeof data?.checkUpdates === 'boolean') config.checkUpdates = data.checkUpdates;
         if (typeof data?.closeToTray === 'boolean') config.closeToTray = data.closeToTray;
         if (typeof data?.allowMicrophone === 'boolean') config.allowMicrophone = data.allowMicrophone;
         if (typeof data?.allowCamera === 'boolean') config.allowCamera = data.allowCamera;
@@ -819,6 +834,15 @@ function setupIpc(): void {
     saveConfig(config);
     return config.sidebarCollapsed;
   });
+
+  ipcMain.handle('app:check-updates', async () => {
+    const info = await checkForUpdates(app.getVersion());
+    cachedUpdateInfo = info;
+    if (info.hasUpdate) sendToUi('app:update-available', info);
+    return info;
+  });
+
+  ipcMain.handle('app:get-cached-update', () => cachedUpdateInfo);
 
   // Used by the "Creado por" credit in Ajustes. Only http(s) is allowed.
   ipcMain.handle('app:open-external', async (_event, rawUrl: string) => {

@@ -31,6 +31,7 @@ export interface AppConfig {
   suspendOnMinimize: boolean;
   singleActiveView: boolean;
   sidebarCollapsed: boolean;
+  checkUpdates: boolean;
   closeToTray: boolean;
   allowMicrophone: boolean;
   allowCamera: boolean;
@@ -83,6 +84,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   suspendOnMinimize: true,
   singleActiveView: false,
   sidebarCollapsed: false,
+  checkUpdates: true,
   closeToTray: true,
   allowMicrophone: true,
   allowCamera: true,
@@ -283,6 +285,8 @@ export function normalizeConfig(raw: unknown): AppConfig {
       typeof src.singleActiveView === 'boolean' ? src.singleActiveView : DEFAULT_CONFIG.singleActiveView,
     sidebarCollapsed:
       typeof src.sidebarCollapsed === 'boolean' ? src.sidebarCollapsed : DEFAULT_CONFIG.sidebarCollapsed,
+    checkUpdates:
+      typeof src.checkUpdates === 'boolean' ? src.checkUpdates : DEFAULT_CONFIG.checkUpdates,
     closeToTray: typeof src.closeToTray === 'boolean' ? src.closeToTray : DEFAULT_CONFIG.closeToTray,
     allowMicrophone:
       typeof src.allowMicrophone === 'boolean' ? src.allowMicrophone : DEFAULT_CONFIG.allowMicrophone,

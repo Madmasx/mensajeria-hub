@@ -51,6 +51,11 @@
         <div id="accounts-container" class="accounts-list"></div>
       </div>
 
+      <button id="update-banner" class="update-banner" hidden title="Nueva versión disponible">
+        <span class="update-dot"></span>
+        <span class="update-text" id="update-banner-text">Nueva versión</span>
+      </button>
+
       <footer class="sidebar-footer">
         <div id="footer-hints" class="footer-hint"></div>
         <button id="btn-hibernate-quick" class="icon-btn footer-hibernate-btn" title="Hibernar cuentas inactivas ahora">
@@ -178,6 +183,17 @@
                 </div>
                 <label class="toggle-switch">
                   <input type="checkbox" id="setting-sidebar-collapsed" />
+                  <span class="toggle-slider"></span>
+                </label>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row">
+                <div class="setting-row-text">
+                  <span class="setting-row-title">Buscar actualizaciones al iniciar</span>
+                  <span class="setting-row-desc">Consulta GitHub Releases en segundo plano y avisa si hay nueva versión.</span>
+                </div>
+                <label class="toggle-switch">
+                  <input type="checkbox" id="setting-check-updates" />
                   <span class="toggle-slider"></span>
                 </label>
               </div>
@@ -328,6 +344,15 @@
           <!-- Tab: Acerca de -->
           <section class="settings-panel" data-panel="about">
             <h4>Información del sistema</h4>
+            <div class="setting-card">
+              <div class="setting-row">
+                <div class="setting-row-text">
+                  <span class="setting-row-title">Actualizaciones</span>
+                  <span class="setting-row-desc" id="settings-update-status">Comprueba si hay una versión más nueva en GitHub.</span>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-check-updates">Buscar ahora</button>
+              </div>
+            </div>
             <div class="settings-info">
               <div><span class="settings-label">Configuración:</span> <code id="settings-config-path">config.json</code></div>
               <div><span class="settings-label">Tema de Omarchy:</span> <span id="settings-theme">—</span></div>

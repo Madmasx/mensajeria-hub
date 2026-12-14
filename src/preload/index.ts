@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AppConfig, GroupConfig, AccountConfig } from '../main/config';
 import type { ThemeColors } from '../main/theme';
+import type { UpdateInfo } from '../main/updater';
+
+export type { UpdateInfo } from '../main/updater';
 
 export interface ActionResult {
   ok: boolean;
@@ -74,6 +77,7 @@ export interface MensajeriaAPI {
     suspendOnMinimize?: boolean;
     singleActiveView?: boolean;
     sidebarCollapsed?: boolean;
+    checkUpdates?: boolean;
     closeToTray?: boolean;
     allowMicrophone?: boolean;
     allowCamera?: boolean;
@@ -106,11 +110,14 @@ export interface MensajeriaAPI {
   hardReloadAll: () => Promise<number>;
   suspendInactive: () => Promise<number>;
   setSidebarCollapsed: (collapsed: boolean) => Promise<boolean>;
+  checkUpdates: () => Promise<UpdateInfo>;
+  getCachedUpdate: () => Promise<UpdateInfo | null>;
   onUnreadCounts: (callback: (counts: Record<string, number>) => void) => () => void;
   onActiveChanged: (callback: (data: { groupId: string; accountId: string }) => void) => () => void;
   onSuspendedAccounts: (callback: (accounts: string[]) => void) => () => void;
   onAccountStatus: (callback: (status: AccountStatusPayload) => void) => () => void;
   onSidebarToggled: (callback: (collapsed: boolean) => void) => () => void;
+  onUpdateAvailable: (callback: (info: UpdateInfo) => void) => () => void;
 }
 
 function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
@@ -147,12 +154,15 @@ const api: MensajeriaAPI = {
   hardReloadAll: () => ipcRenderer.invoke('app:hard-reload-all'),
   suspendInactive: () => ipcRenderer.invoke('app:suspend-inactive'),
   setSidebarCollapsed: (collapsed) => ipcRenderer.invoke('app:set-sidebar-collapsed', collapsed),
+  checkUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  getCachedUpdate: () => ipcRenderer.invoke('app:get-cached-update'),
 
   onUnreadCounts: (callback) => subscribe('app:unread-counts', callback),
   onActiveChanged: (callback) => subscribe('app:active-changed', callback),
   onSuspendedAccounts: (callback) => subscribe('app:suspended-accounts', callback),
   onAccountStatus: (callback) => subscribe('app:account-status', callback),
-  onSidebarToggled: (callback) => subscribe('app:sidebar-toggled', callback)
+  onSidebarToggled: (callback) => subscribe('app:sidebar-toggled', callback),
+  onUpdateAvailable: (callback) => subscribe('app:update-available', callback)
 };
 
 contextBridge.exposeInMainWorld('api', api);
